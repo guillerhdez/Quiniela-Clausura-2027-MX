@@ -1,5 +1,5 @@
 'use strict';
-// Avisos push (Fase F): recordatorio por Jornada (y por ida/vuelta de la Liguilla) a los usuarios y aviso de pendientes al admin.
+// Avisos push (Fase F): recordatorio por Jornada (y, en la Liguilla, por día con partidos de ida o vuelta) a los usuarios y aviso de pendientes al admin.
 // Uso: node scripts/enviar-recordatorios.js [--dry]
 //   --dry  muestra qué enviaría, sin enviar ni escribir
 // Entorno: FIREBASE_SERVICE_ACCOUNT, VAPID_PUBLIC, VAPID_PRIVATE (secrets). VAPID_SUBJECT es opcional.

@@ -103,7 +103,7 @@ test('esSuscripcionMuerta solo para 404 y 410', () => {
   assert.ok(!R.esSuscripcionMuerta(500) && !R.esSuscripcionMuerta(429) && !R.esSuscripcionMuerta(201));
 });
 
-// ---- Liguilla: un aviso por ida y uno por vuelta de cada ronda ----
+// ---- Liguilla: un aviso por día con partidos de ida o vuelta de cada ronda ----
 const D = 24 * H;
 const J = (kickoff, extra) => Object.assign({ local: 'Por definir', visitante: 'Por definir', kickoff }, extra);
 function fixtureLiguilla() {
@@ -133,7 +133,7 @@ test('etapasLiguilla: sin la fase regular completa no hay ninguna etapa', () => 
 test('etapasLiguilla: con la regular completa solo los Cuartos de Final, con ida y vuelta separadas', () => {
   const { partidos, resultados } = fixtureLiguilla();
   const e = R.etapasLiguilla(partidos, resultados);
-  assert.deepStrictEqual(e.map((x) => x.marca), ['l_cuartos_ida', 'l_cuartos_vuelta']);
+  assert.deepStrictEqual(e.map((x) => x.marca), ['l_cuartos_ida_20261121', 'l_cuartos_vuelta_20261124']);
   assert.strictEqual(e[0].kickoff, K);               // primer partido de las idas
   assert.strictEqual(e[1].kickoff, K + 3 * D);       // primer partido de las vueltas
 });
@@ -144,7 +144,7 @@ test('etapasLiguilla: la Semifinal exige todos los Cuartos de Final con resultad
   assert.deepStrictEqual(R.etapasLiguilla(partidos, resultados).map((x) => x.clave), ['cuartos', 'cuartos']);
   resultados[161] = { gl: 0, gv: 0 };
   assert.deepStrictEqual(R.etapasLiguilla(partidos, resultados).map((x) => x.marca),
-    ['l_cuartos_ida', 'l_cuartos_vuelta', 'l_semifinal_ida', 'l_semifinal_vuelta']);
+    ['l_cuartos_ida_20261121', 'l_cuartos_vuelta_20261124', 'l_semifinal_ida_20261201', 'l_semifinal_vuelta_20261204']);
   for (let id = 162; id <= 165; id++) resultados[id] = { gl: 2, gv: 1 };
   assert.strictEqual(R.etapasLiguilla(partidos, resultados).length, 6);
 });
@@ -173,11 +173,11 @@ test('claveRonda acepta acentos, mayúsculas y la forma corta; ignora otros text
 test('etapasPorAvisar: ventana de 2 h a 30 min antes, sin repetir lo ya marcado', () => {
   const { partidos, resultados } = fixtureLiguilla();
   assert.strictEqual(R.etapasPorAvisar(partidos, resultados, {}, K - 2 * H - 1).length, 0);
-  assert.deepStrictEqual(R.etapasPorAvisar(partidos, resultados, {}, K - 2 * H).map((x) => x.marca), ['l_cuartos_ida']);
+  assert.deepStrictEqual(R.etapasPorAvisar(partidos, resultados, {}, K - 2 * H).map((x) => x.marca), ['l_cuartos_ida_20261121']);
   assert.strictEqual(R.etapasPorAvisar(partidos, resultados, {}, K - 30 * 60 * 1000).length, 0);       // ya cerró
-  assert.strictEqual(R.etapasPorAvisar(partidos, resultados, { l_cuartos_ida: 1 }, K - H).length, 0);   // ya avisado
+  assert.strictEqual(R.etapasPorAvisar(partidos, resultados, { l_cuartos_ida_20261121: 1 }, K - H).length, 0);   // ya avisado
   // la vuelta tiene su propia ventana
-  assert.deepStrictEqual(R.etapasPorAvisar(partidos, resultados, { l_cuartos_ida: 1 }, K + 3 * D - H).map((x) => x.marca), ['l_cuartos_vuelta']);
+  assert.deepStrictEqual(R.etapasPorAvisar(partidos, resultados, { l_cuartos_ida_20261121: 1 }, K + 3 * D - H).map((x) => x.marca), ['l_cuartos_vuelta_20261124']);
 });
 
 test('etapasPorAvisar: la Liguilla no avisa si la ronda anterior está incompleta', () => {
@@ -188,8 +188,8 @@ test('etapasPorAvisar: la Liguilla no avisa si la ronda anterior está incomplet
 test('mensajeEtapa: título con ronda y etapa, y hora de cierre en CDMX', () => {
   const m = R.mensajeEtapa('Semifinal', 'vuelta', K, 'semifinal');
   assert.strictEqual(m.titulo, 'Semifinal · Vuelta: ¡haz tus pronósticos!');
-  assert.strictEqual(m.cuerpo, 'El primer partido cierra el sáb 21 a las 17:30 (hora CDMX).');
-  assert.strictEqual(m.tag, 'liguilla-semifinal-vuelta');
+  assert.strictEqual(m.cuerpo, 'El primer partido del día cierra el sáb 21 a las 17:30 (hora CDMX).');
+  assert.strictEqual(m.tag, 'liguilla-semifinal-vuelta-20261121');
 });
 
 test('proximoAviso: un solo aviso, el de kickoff más próximo, entre Jornada y Liguilla', () => {
@@ -197,11 +197,11 @@ test('proximoAviso: un solo aviso, el de kickoff más próximo, entre Jornada y 
   partidos.r2 = { jornada: 18, kickoff: K + H, local: 'A', visitante: 'B' };      // Jornada regular más tardía que los Cuartos
   resultados.r2 = { gl: 0, gv: 0 };                                                // la fase regular debe seguir completa
   const a = R.proximoAviso(partidos, resultados, {}, K - 45 * 60 * 1000);
-  assert.strictEqual(a.marca, 'l_cuartos_ida');
+  assert.strictEqual(a.marca, 'l_cuartos_ida_20261121');
   assert.strictEqual(a.kickoff, K);
-  const b = R.proximoAviso(partidos, resultados, { l_cuartos_ida: 1 }, K - 45 * 60 * 1000);
+  const b = R.proximoAviso(partidos, resultados, { l_cuartos_ida_20261121: 1 }, K - 45 * 60 * 1000);
   assert.strictEqual(b.marca, 'j18');
-  assert.strictEqual(R.proximoAviso(partidos, resultados, { l_cuartos_ida: 1, j18: 1 }, K - 45 * 60 * 1000), null);
+  assert.strictEqual(R.proximoAviso(partidos, resultados, { l_cuartos_ida_20261121: 1, j18: 1 }, K - 45 * 60 * 1000), null);
 });
 
 test('la fase regular no se rompe: una Jornada sola sigue avisando con su marca j{N}', () => {
@@ -209,4 +209,44 @@ test('la fase regular no se rompe: una Jornada sola sigue avisando con su marca 
   const a = R.proximoAviso(p, {}, {}, K - H);
   assert.strictEqual(a.marca, 'j17');
   assert.strictEqual(a.mensaje.titulo, 'Jornada 17: ¡haz tus pronósticos!');
+});
+
+// Horarios reales cargados en la prueba de Semifinal (30-nov-2026): cada llave en un día distinto.
+test('Semifinal en cuatro días: un aviso por día, aunque el de la otra llave ya se haya enviado', () => {
+  const partidos = {
+    r1: { jornada: 17, kickoff: 1795000000000, local: 'A', visitante: 'B' },
+    c1: J(1795600000000, { ronda: 'Cuartos de Final', serie: 'QF1' }), c2: J(1795900000000, { ronda: 'Cuartos de Final', serie: 'QF1' }),
+    l_semifinal_2_ida: J(1796263200000, { ronda: 'Semifinal', serie: 'SF2' }),
+    l_semifinal_1_ida: J(1796353200000, { ronda: 'Semifinal', serie: 'SF1' }),
+    l_semifinal_2_vuelta: J(1796526000000, { ronda: 'Semifinal', serie: 'SF2' }),
+    l_semifinal_1_vuelta: J(1796609220000, { ronda: 'Semifinal', serie: 'SF1' }),
+  };
+  const resultados = { r1: { gl: 1, gv: 0 }, c1: { gl: 1, gv: 0 }, c2: { gl: 1, gv: 0 } };
+  const marcado = { l_semifinal_ida: 1 };                       // marca del formato anterior (envío del 2-dic)
+  const esperado = [
+    [1796263200000, 'l_semifinal_ida_20261202', '19:30'],
+    [1796353200000, 'l_semifinal_ida_20261203', '20:30'],
+    [1796526000000, 'l_semifinal_vuelta_20261205', '20:30'],
+    [1796609220000, 'l_semifinal_vuelta_20261206', '19:37'],
+  ];
+  for (const [k, marca, cierre] of esperado.slice(1)) {
+    assert.strictEqual(R.proximoAviso(partidos, resultados, marcado, k - 2 * H - 1), null);
+    const a = R.proximoAviso(partidos, resultados, marcado, k - 2 * H);
+    assert.strictEqual(a.marca, marca);
+    assert.ok(a.mensaje.cuerpo.includes('a las ' + cierre));
+    marcado[marca] = 1;
+    assert.strictEqual(R.proximoAviso(partidos, resultados, marcado, k - H), null);
+  }
+  assert.deepStrictEqual(R.etapasLiguilla(partidos, resultados).filter((e) => e.clave === 'semifinal').map((e) => e.marca),
+    esperado.map((x) => x[1]));
+});
+
+test('Liguilla: dos partidos el mismo día (CDMX) dan un solo aviso, con el horario más temprano', () => {
+  const partidos = {
+    r1: { jornada: 17, kickoff: K - 30 * D, local: 'A', visitante: 'B' },
+    1: J(K, { ronda: 'Cuartos de Final', serie: 'a' }), 2: J(K + 3 * D, { ronda: 'Cuartos de Final', serie: 'a' }),
+    3: J(K + 3 * H, { ronda: 'Cuartos de Final', serie: 'b' }), 4: J(K + 3 * D + H, { ronda: 'Cuartos de Final', serie: 'b' }),
+  };
+  const e = R.etapasLiguilla(partidos, { r1: { gl: 0, gv: 0 } });
+  assert.deepStrictEqual(e.map((x) => [x.marca, x.kickoff]), [['l_cuartos_ida_20261121', K], ['l_cuartos_vuelta_20261124', K + 3 * D]]);
 });
