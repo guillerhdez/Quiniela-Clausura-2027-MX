@@ -217,10 +217,10 @@ test('rutaTabla / tituloTabla / tamPagina / esSelJornada', () => {
 
 test('chipsTabla / chipActivo', () => {
   const sinNada = C.chipsTabla(null);
-  assert.deepEqual(sinNada.map((c) => c.ok), [true, false, false, false]);
+  assert.deepEqual(sinNada.map((c) => c.ok), [true, false, false, false, true]);   // Clubes siempre está
   const c = C.chipsTabla({ jornada: 4, fases: { regular: true } });
-  assert.deepEqual(c.map((x) => x.ok), [true, true, true, true]);
-  assert.deepEqual(c.map((x) => x.sel), ['G', 4, 'L', 'C']);
+  assert.deepEqual(c.map((x) => x.ok), [true, true, true, true, true]);
+  assert.deepEqual(c.map((x) => x.sel), ['G', 4, 'L', 'C', 'K']);
   assert.equal(C.chipActivo('G'), 'regular'); assert.equal(C.chipActivo(7), 'jornada');
   assert.equal(C.chipActivo('L'), 'liguilla'); assert.equal(C.chipActivo('C'), 'campeon');
 });
