@@ -224,3 +224,25 @@ test('huella: cambia si un partido pasa a ser de Liguilla o cambia de ronda', ()
   const sin = JSON.parse(JSON.stringify(partidosLig)); delete sin.q1.ronda;
   assert.notEqual(h1, T.huellaEntradas(sin, { p1: R(1, 0) }));
 });
+
+test('altas: un usuario nuevo recalcula sin cambio de resultados, con freno de 30 min', () => {
+  const ahora = 1800000000000, meta = { huella: 'h', ultimaAlta: 100, actualizado: ahora - T.ESPERA_ALTAS_MS };
+  const d = (extra) => T.decidirRecalculo(Object.assign({ forzar: false, meta, huella: 'h', alta: 101, ahora }, extra));
+  assert.equal(d({}), 'recalcular');
+  assert.equal(d({ alta: 100 }), 'sin-cambios');
+  assert.equal(d({ alta: 0 }), 'sin-cambios');                                   // base sin usuarios
+  assert.equal(d({ ahora: ahora - 1 }), 'esperar');
+  assert.equal(d({ ahora: ahora - 1, huella: 'otra' }), 'recalcular');           // los resultados no esperan
+  assert.equal(d({ ahora: ahora - 1, forzar: true }), 'recalcular');
+  assert.equal(d({ meta: null }), 'recalcular');
+  assert.equal(d({ meta: { huella: 'h' } }), 'recalcular');                      // meta anterior a este cambio
+});
+
+test('altas: ultimaAlta toma el creado más reciente y queda en tablaMeta', () => {
+  assert.equal(T.ultimaAlta({ a: { creado: 5 }, b: { creado: 9 }, c: {}, d: null }), 9);
+  assert.equal(T.ultimaAlta(null), 0);
+  const calculo = { tabla: {}, tablaJornada: {}, jornadasCompletas: [], jornada: 0 };
+  const m = T.planActualizacion(calculo, null, 'h', { ultimaAlta: 9, actualizado: 20 }).tablaMeta;
+  assert.equal(m.ultimaAlta, 9);
+  assert.equal(m.actualizado, 20);
+});
