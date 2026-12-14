@@ -125,7 +125,7 @@ test('rondaSdb: Jornada o código de Liguilla', () => {
 test('Liguilla: publica con dos fuentes; con solo ESPN queda pendiente para confirmar', () => {
   const f = conLiguilla();
   const [p] = I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H);
-  const espn = [esp('León', 'Toluca', '2', '1')];
+  const espn = [{ ...esp('León', 'Toluca', '2', '1'), estado: 'STATUS_FULL_TIME' }];
   assert.deepEqual(I.decidir(p, [conFecha('León', 'Toluca', 2, 1, K)], espn, K + 3 * H), { estado: 'publicar', gl: 2, gv: 1 });
   assert.equal(I.decidir(p, [], espn, K + 3 * H).estado, 'espera');
   const q = I.decidir(p, [], espn, K + 7 * H);
@@ -135,7 +135,31 @@ test('Liguilla: publica con dos fuentes; con solo ESPN queda pendiente para conf
 test('Liguilla: el partido del otro torneo en TheSportsDB (otra fecha o sin fecha) no cuenta', () => {
   const f = conLiguilla();
   const [p] = I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H);
-  const espn = [esp('León', 'Toluca', 2, 1)];
+  const espn = [{ ...esp('León', 'Toluca', 2, 1), estado: 'STATUS_FULL_TIME' }];
   assert.equal(I.decidir(p, [conFecha('León', 'Toluca', 2, 1, K - 150 * 24 * H)], espn, K + 3 * H).estado, 'espera');
   assert.equal(I.decidir(p, [sdb('León', 'Toluca', 2, 1)], espn, K + 3 * H).estado, 'espera');
+});
+
+test('90 minutos: en Liguilla con tiempos extra o penales no se publica ni se ofrece marcador', () => {
+  const p = { id: 'l_final_vuelta', local: 'León', visitante: 'Toluca', kickoff: K, ronda: 'Final' };
+  const sd = [conFecha('León', 'Toluca', 2, 1, K)];
+  for (const estado of ['STATUS_FINAL_PEN', 'STATUS_FINAL_AET', '']) {
+    const r = I.decidir(p, sd, [{ ...esp('León', 'Toluca', 2, 1), estado }], K + 3 * H);
+    assert.deepEqual(r, { estado: 'pendiente', motivo: 'revisar-90-minutos', sdb: null, espn: null });
+  }
+  assert.equal(I.decidir(p, sd, [{ ...esp('León', 'Toluca', 2, 1), estado: 'STATUS_FULL_TIME' }], K + 3 * H).estado, 'publicar');
+});
+
+test('90 minutos: en la vuelta de la Final sin ESPN no se ofrece el marcador de TheSportsDB', () => {
+  const p = { id: 'l_final_vuelta', local: 'León', visitante: 'Toluca', kickoff: K, ronda: 'Final' };
+  const sd = [conFecha('León', 'Toluca', 2, 1, K)];
+  const r = I.decidir(p, sd, [], K + 7 * H);
+  assert.equal(r.estado, 'pendiente'); assert.equal(r.sdb, null);
+  assert.deepEqual(I.decidir({ ...p, id: 'l_final_ida' }, sd, [], K + 7 * H).sdb, { gl: 2, gv: 1 });
+});
+
+test('90 minutos: las Jornadas no cambian (no dependen del estado de ESPN)', () => {
+  const p = P('a').a;
+  const r = I.decidir(p, [sdb('Atletico San Luis', 'Atlas', 0, 1)], [esp('Atlético de San Luis', 'Atlas', 0, 1)], K + 3 * H);
+  assert.equal(r.estado, 'publicar');
 });
