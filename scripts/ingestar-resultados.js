@@ -36,7 +36,7 @@ async function espnDia(dia, cache) {
     const c = (v.competitions && v.competitions[0] && v.competitions[0].competitors) || [];
     const l = c.find((x) => x.homeAway === 'home'), a = c.find((x) => x.homeAway === 'away');
     if (!l || !a) continue;
-    out.push({ fecha: v.date, local: l.team.displayName, visita: a.team.displayName, gl: l.score, gv: a.score, terminado: !!(v.status && v.status.type && v.status.type.completed) });
+    out.push({ fecha: v.date, local: l.team.displayName, visita: a.team.displayName, gl: l.score, gv: a.score, terminado: !!(v.status && v.status.type && v.status.type.completed), estado: (v.status && v.status.type && v.status.type.name) || '' });
   }
   return (cache[dia] = out);
 }
