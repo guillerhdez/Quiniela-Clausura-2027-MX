@@ -1,5 +1,5 @@
 'use strict';
-// Ingesta automática de resultados (Jornadas regulares). Opción A: publica solo si TheSportsDB y ESPN coinciden.
+// Ingesta automática de resultados (Jornadas y Liguilla). Opción A: publica solo si TheSportsDB y ESPN coinciden.
 // Uso: node scripts/ingestar-resultados.js [--dry]
 //   --dry  consulta y decide, pero no escribe en Firebase
 // Escribe: resultados/{pid} = {gl, gv}  (solo si la fuente doble coincide y no existía resultado)
@@ -7,7 +7,7 @@
 // Los logs son públicos: solo ids de partido, equipos y marcadores (datos públicos); nunca uids ni claves.
 const { initializeApp, cert, deleteApp } = require('firebase-admin/app');
 const { getDatabase } = require('firebase-admin/database');
-const { partidosPorIngerir, decidir, planPendientes } = require('../lib/ingesta');
+const { partidosPorIngerir, rondaSdb, decidir, planPendientes } = require('../lib/ingesta');
 
 const DB_URL = process.env.FIREBASE_DB_URL || 'https://quiniela-clausura-2027-default-rtdb.firebaseio.com';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard';
@@ -54,19 +54,19 @@ async function main() {
     console.log('Partidos por ingerir: ' + lista.length);
     if (!lista.length) return;
 
-    // Una consulta a TheSportsDB por Jornada y una a ESPN por día (kickoff −1, 0, +1 por zonas horarias).
-    const sdbPorJornada = {}, espnCache = {};
-    for (const j of [...new Set(lista.map((p) => p.jornada))]) {
-      const r = await get(TSDB + '/eventsround.php?id=4350&r=' + j + '&s=' + TEMP_SDB);
-      sdbPorJornada[j] = (r && r.events) || [];
+    // Una consulta a TheSportsDB por ronda y una a ESPN por día (kickoff −1, 0, +1 por zonas horarias).
+    const sdbPorRonda = {}, espnCache = {};
+    for (const n of [...new Set(lista.map(rondaSdb))]) {
+      const r = await get(TSDB + '/eventsround.php?id=4350&r=' + n + '&s=' + TEMP_SDB);
+      sdbPorRonda[n] = (r && r.events) || [];
     }
     const cambios = {}, decisiones = {}; let n = { publicar: 0, espera: 0, pendiente: 0 };
     for (const p of lista) {
       const dias = [p.kickoff - 864e5, p.kickoff, p.kickoff + 864e5].map(yyyymmdd);
       const espn = []; for (const d of [...new Set(dias)]) espn.push(...await espnDia(d, espnCache));
-      const r = decidir(p, sdbPorJornada[p.jornada], espn, ahora);
+      const r = decidir(p, sdbPorRonda[rondaSdb(p)], espn, ahora);
       n[r.estado]++;
-      const etiqueta = p.id + ' J' + p.jornada + ' ' + p.local + ' vs ' + p.visitante;
+      const etiqueta = p.id + ' ' + (p.ronda || 'J' + p.jornada) + ' ' + p.local + ' vs ' + p.visitante;
       if (r.estado === 'publicar') { cambios['resultados/' + p.id] = { gl: r.gl, gv: r.gv }; cambios['pendientes/' + p.id] = null; console.log('PUBLICAR  ' + etiqueta + ' ' + r.gl + '-' + r.gv); }
       else if (r.estado === 'pendiente') { decisiones[p.id] = { motivo: r.motivo, sdb: r.sdb, espn: r.espn }; console.log('PENDIENTE ' + etiqueta + ' [' + r.motivo + '] SDB ' + JSON.stringify(r.sdb) + ' ESPN ' + JSON.stringify(r.espn)); }
       else console.log('ESPERA    ' + etiqueta);
