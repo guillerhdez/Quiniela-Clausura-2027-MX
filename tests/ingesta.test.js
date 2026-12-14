@@ -18,7 +18,7 @@ test('mismo: alias frecuentes entre fuentes', () => {
   assert.ok(!I.mismo('Cruz Azul', 'León'));
 });
 
-test('partidosPorIngerir: respeta margen, resultados existentes, Liguilla y equipos por definir', () => {
+test('partidosPorIngerir: respeta margen, resultados existentes, Liguilla sin llave y equipos por definir', () => {
   const partidos = { ...P('a'), ...P('b'), ...P('c', { jornada: undefined, ronda: 'Semifinal' }), ...P('d', { local: 'Por definir' }), ...P('e', { kickoff: K + 5 * H }) };
   const ahora = K + 3 * H;
   assert.deepEqual(I.partidosPorIngerir(partidos, {}, ahora).map((x) => x.id), ['a', 'b']);
@@ -86,4 +86,56 @@ test('planPendientes: conserva `base` y un cambio de `base` cuenta como nuevo', 
   assert.deepEqual(I.planPendientes({ a: p1.escribir.a }, dec, 10).nuevos, []);
   const dec2 = { a: Object.assign({}, dec.a, { base: { local: 'A', visitante: 'C', jornada: 3 } }) };
   assert.deepEqual(I.planPendientes({ a: p1.escribir.a }, dec2, 11).nuevos, ['a']);
+});
+
+// ----- E2d: Liguilla -----
+const CL = ['Toluca', 'Cruz Azul', 'Monterrey', 'Guadalajara', 'América', 'Pumas UNAM', 'Tigres UANL', 'León', 'Pachuca', 'Atlas'];
+function conLiguilla() {
+  const partidos = {}, resultados = {};
+  let n = 1;
+  for (let a = 0; a < 10; a++) for (let b = a + 1; b < 10; b++) {
+    partidos[n] = { local: CL[a], visitante: CL[b], kickoff: K - 100 * 24 * H, fase: 'regular', jornada: 1 + (n % 5) };
+    resultados[n] = { gl: 1, gv: 0 }; n++;
+  }
+  partidos.l_cuartos_1_ida = { local: 'Por definir', visitante: 'Por definir', kickoff: K, fase: 'liguilla', ronda: 'Cuartos de Final', serie: 'QF1' };
+  return { partidos, resultados };
+}
+const conFecha = (h, a, gl, gv, ms) => ({ ...sdb(h, a, gl, gv), strTimestamp: new Date(ms).toISOString().slice(0, 19) });
+
+test('Liguilla: toma los equipos de la llave (1.º v 8.º, ida en casa del 8.º)', () => {
+  const f = conLiguilla();
+  const [p] = I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H);
+  assert.equal(p.id, 'l_cuartos_1_ida');
+  assert.deepEqual([p.local, p.visitante], ['León', 'Toluca']);
+  assert.equal(f.partidos.l_cuartos_1_ida.local, 'Por definir');           // la base no se modifica
+});
+
+test('Liguilla: sin fase regular completa no se ingiere', () => {
+  const f = conLiguilla(); delete f.resultados[1];
+  assert.deepEqual(I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H).filter((x) => x.ronda), []);
+});
+
+test('rondaSdb: Jornada o código de Liguilla', () => {
+  assert.equal(I.rondaSdb({ jornada: 17 }), 17);
+  assert.equal(I.rondaSdb({ ronda: 'Cuartos de Final' }), 125);
+  assert.equal(I.rondaSdb({ ronda: 'Semifinal' }), 150);
+  assert.equal(I.rondaSdb({ ronda: 'Final' }), 200);
+});
+
+test('Liguilla: publica con dos fuentes; con solo ESPN queda pendiente para confirmar', () => {
+  const f = conLiguilla();
+  const [p] = I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H);
+  const espn = [esp('León', 'Toluca', '2', '1')];
+  assert.deepEqual(I.decidir(p, [conFecha('León', 'Toluca', 2, 1, K)], espn, K + 3 * H), { estado: 'publicar', gl: 2, gv: 1 });
+  assert.equal(I.decidir(p, [], espn, K + 3 * H).estado, 'espera');
+  const q = I.decidir(p, [], espn, K + 7 * H);
+  assert.equal(q.motivo, 'solo-espn'); assert.deepEqual(q.espn, { gl: 2, gv: 1 });
+});
+
+test('Liguilla: el partido del otro torneo en TheSportsDB (otra fecha o sin fecha) no cuenta', () => {
+  const f = conLiguilla();
+  const [p] = I.partidosPorIngerir(f.partidos, f.resultados, K + 3 * H);
+  const espn = [esp('León', 'Toluca', 2, 1)];
+  assert.equal(I.decidir(p, [conFecha('León', 'Toluca', 2, 1, K - 150 * 24 * H)], espn, K + 3 * H).estado, 'espera');
+  assert.equal(I.decidir(p, [sdb('León', 'Toluca', 2, 1)], espn, K + 3 * H).estado, 'espera');
 });
