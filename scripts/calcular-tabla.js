@@ -2,11 +2,11 @@
 // Calcula tabla, tablaJornada/{j}, tablaJornada/liguilla, tablaJornada/final y tablaMeta y los escribe en Firebase con la cuenta de servicio.
 // Uso: node scripts/calcular-tabla.js [--dry] [--forzar]
 //   --dry     calcula y muestra un resumen, sin escribir
-//   --forzar  recalcula aunque la huella de resultados no haya cambiado
+//   --forzar  recalcula aunque no haya resultados ni altas nuevas
 // Los logs son públicos: solo se imprimen conteos (nunca uids, correos, nicks ni la clave).
 const { initializeApp, cert, deleteApp } = require('firebase-admin/app');
 const { getDatabase } = require('firebase-admin/database');
-const { calcularTablas, huellaEntradas, planActualizacion } = require('../lib/tabla');
+const { calcularTablas, huellaEntradas, planActualizacion, ultimaAlta, decidirRecalculo } = require('../lib/tabla');
 
 const DB_URL = process.env.FIREBASE_DB_URL || 'https://quiniela-clausura-2027-default-rtdb.firebaseio.com';
 const args = process.argv.slice(2);
@@ -29,15 +29,19 @@ async function main() {
   const app = initializeApp({ credential: cert(cuenta), databaseURL: DB_URL });
   try {
     const db = getDatabase(app);
-    // 1) Comprobación barata: solo partidos, resultados y tablaMeta (pocos KB).
-    const [partidos, resultados, meta] = await Promise.all([leer(db, 'partidos'), leer(db, 'resultados'), leer(db, 'tablaMeta')]);
+    // 1) Comprobación barata: partidos, resultados, tablaMeta y solo el usuario más reciente (pocos KB).
+    const [partidos, resultados, meta, reciente] = await Promise.all([leer(db, 'partidos'), leer(db, 'resultados'), leer(db, 'tablaMeta'),
+      db.ref('usuarios').orderByChild('creado').limitToLast(1).get().then((s) => s.val())]);
     const huella = huellaEntradas(partidos, resultados);
-    if (!FORZAR && meta && meta.huella === huella) { console.log('Sin cambios en resultados: no se recalcula.'); return; }
+    const ahora = Date.now();
+    const paso = decidirRecalculo({ forzar: FORZAR, meta, huella, alta: ultimaAlta(reciente), ahora });
+    if (paso === 'sin-cambios') { console.log('Sin cambios en resultados ni altas nuevas: no se recalcula.'); return; }
+    if (paso === 'esperar') { console.log('Hay altas nuevas: se incluyen en la siguiente actualización (máximo una cada 30 min).'); return; }
 
     // 2) Lectura pesada (solo si hubo cambios).
     const [usuarios, predicciones, referidos] = await Promise.all([leer(db, 'usuarios'), leer(db, 'predicciones'), leer(db, 'referidos')]);
     const calculo = calcularTablas({ usuarios, partidos, resultados, predicciones, referidos }, OPCIONES);
-    const cambios = planActualizacion(calculo, meta, huella);
+    const cambios = planActualizacion(calculo, meta, huella, { ultimaAlta: ultimaAlta(usuarios), actualizado: ahora });
     console.log('Usuarios: ' + n(usuarios) + ' | partidos: ' + n(partidos) + ' | resultados: ' + n(resultados) + ' | referidos: ' + n(referidos));
     console.log('Jornadas completas: ' + (calculo.jornadasCompletas.join(',') || 'ninguna') + ' | filas en tabla: ' + n(calculo.tabla));
     console.log('Fases -> regular: ' + calculo.fases.regular + ' | Liguilla: ' + calculo.fases.liguilla + ' | campeón: ' + calculo.fases.campeon
